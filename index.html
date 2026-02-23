@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>txt2pub Master v4.5</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.7.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<style>
+    :root { 
+        --p: #b19cd9; --p-soft: #e2dcf4; --bg: #f9f8ff; 
+        --text: #4a446a; --border: #eee; --white: #ffffff;
+    }
+    
+    body {
+        font-family: 'Pretendard', sans-serif; background: var(--bg); margin: 0;
+        color: var(--text); display: flex; flex-direction: column; align-items: center;
+        overflow-x: hidden; -webkit-tap-highlight-color: transparent;
+    }
+
+    /* 앱 레이아웃 상단바 */
+    .app-header {
+        width: 100%; max-width: 500px; padding: 50px 20px 20px;
+        background: var(--white); border-bottom: 1px solid var(--border);
+        text-align: center; position: sticky; top: 0; z-index: 100;
+    }
+    .app-header h1 { font-size: 1.2rem; margin: 0; color: var(--p); letter-spacing: 1px; }
+
+    .container { width: 100%; max-width: 480px; padding: 20px; box-sizing: border-box; }
+
+    /* 카드형 디자인 */
+    .card {
+        background: var(--white); padding: 20px; border-radius: 28px;
+        margin-bottom: 15px; box-shadow: 0 10px 30px rgba(177,156,217,0.1);
+        border: 1px solid rgba(177,156,217,0.05);
+    }
+
+    input[type="text"] {
+        width: 100%; padding: 15px; margin-bottom: 10px; border: 1.5px solid #f0f0f5;
+        border-radius: 15px; box-sizing: border-box; font-size: 15px; outline: none; transition: 0.3s;
+    }
+    input[type="text"]:focus { border-color: var(--p); background: #fdfcff; }
+
+    .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+    .opt-box { 
+        background: #fcfcff; padding: 12px; border-radius: 18px; border: 1px solid var(--border);
+        display: flex; align-items: center; gap: 8px; font-size: 0.85rem; cursor: pointer;
+    }
+    .opt-box input { width: 18px; height: 18px; accent-color: var(--p); }
+
+    /* 메인 버튼 */
+    .btn-main { 
+        width: 100%; padding: 20px; background: var(--p); border: none; color: #fff;
+        border-radius: 50px; font-weight: bold; font-size: 1.1rem; cursor: pointer;
+        box-shadow: 0 10px 20px rgba(177,156,217,0.3); transition: 0.2s; margin-top: 10px;
+    }
+    .btn-main:active { transform: scale(0.98); opacity: 0.9; }
+
+    .btn-secondary { 
+        background: transparent; border: 1.5px solid var(--p); color: var(--p); 
+        padding: 12px; border-radius: 15px; width: 100%; font-weight: bold; cursor: pointer; margin-bottom: 10px;
+    }
+
+    /* 원고/이미지 버튼 */
+    .file-zone { display: flex; flex-direction: column; gap: 10px; }
+    .file-btn { 
+        flex: 1; background: #fafaff; border: 2px dashed var(--p-soft); padding: 18px;
+        text-align: center; border-radius: 20px; font-size: 0.9rem; cursor: pointer; color: var(--p); font-weight: 600;
+    }
+
+    /* ✨ 신비로운 로딩 애니메이션 레이어 */
+    #appLoader {
+        display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: #ffffff; z-index: 9999; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .sparkle-container { position: relative; width: 80px; height: 80px; }
+    .sparkle-book { 
+        width: 100%; height: 100%; background: var(--p); border-radius: 12px; 
+        animation: bookPulse 1.5s infinite ease-in-out; display: flex; align-items: center; justify-content: center;
+        color: white; font-size: 40px;
+    }
+    .sparkles {
+        position: absolute; top: -20px; left: -20px; right: -20px; bottom: -20px;
+        background: radial-gradient(circle, var(--p-soft) 10%, transparent 10%);
+        background-size: 15px 15px; animation: sparkleMove 2s infinite linear; opacity: 0.6;
+    }
+    @keyframes bookPulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 20px var(--p-soft); } 50% { transform: scale(1.1); box-shadow: 0 0 40px var(--p); } }
+    @keyframes sparkleMove { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    .loading-msg { margin-top: 30px; font-weight: 600; color: var(--p); letter-spacing: 1px; }
+
+    #tocPreview { max-height: 150px; overflow-y: auto; background: #fafaff; border-radius: 15px; padding: 10px; border: 1px solid #f0f0f5; margin-bottom: 10px; }
+    .toc-item { padding: 10px; border-bottom: 1px solid #f0f0f5; display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; }
+</style>
+</head>
+<body>
+
+<div class="app-header">
+    <h1>TXT2PUB MASTER</h1>
+</div>
+
+<div class="container">
+    <div class="card">
+        <input id="title" type="text" placeholder="작품 제목을 입력하세요">
+        <input id="author" type="text" placeholder="작가명">
+        <button class="btn-secondary" onclick="openModal()">목차 패턴 세부 설정</button>
+    </div>
+
+    <div class="card">
+        <h3 style="font-size: 0.9rem; margin-top: 0; opacity: 0.7;">환경 설정</h3>
+        <div class="settings-grid">
+            <label class="opt-box"><input type="checkbox" id="mergeMode" checked> 합본 변환</label>
+            <label class="opt-box"><input type="checkbox" id="useDeco" checked> 감성 꾸미기</label>
+            <label class="opt-box"><input type="checkbox" id="imagePageMode"> 삽화 단독면</label>
+        </div>
+        <div id="tocPreview"><div style="text-align:center; padding:20px; opacity:0.3; font-size:0.8rem;">원고를 추가하면 목차가 자동 생성됩니다.</div></div>
+    </div>
+
+    <div class="card">
+        <div class="file-zone">
+            <div class="file-btn" onclick="document.getElementById('texts').click()">📄 원고(TXT) 추가</div>
+            <div style="display:flex; gap:10px;">
+                <div class="file-btn" onclick="document.getElementById('cover').click()">🎨 표지</div>
+                <div class="file-btn" onclick="document.getElementById('images').click()">🖼️ 삽화들</div>
+            </div>
+        </div>
+        <input type="file" id="texts" multiple accept=".txt" hidden onchange="handleFileSelection()">
+        <input type="file" id="cover" accept="image/*" hidden onchange="handleCover(this.files[0])">
+        <input type="file" id="images" multiple accept="image/*" hidden onchange="alert(this.files.length + '장의 삽화가 준비되었습니다.')">
+        <img id="coverPreview" style="width:100%; max-height:100px; object-fit:contain; display:none; border-radius:15px; margin-top:15px;">
+    </div>
+
+    <button class="btn-main" onclick="mainProcess()">EPUB 마법 시작 💜</button>
+</div>
+
+<div id="appLoader">
+    <div class="sparkle-container">
+        <div class="sparkles"></div>
+        <div class="sparkle-book">📖</div>
+    </div>
+    <div class="loading-msg">신비로운 책을 엮는 중...</div>
+</div>
+
+<div id="patternModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:200; align-items:center; justify-content:center;">
+    <div style="background:#fff; width:85%; max-width:320px; padding:25px; border-radius:30px;">
+        <h3 style="margin-top:0;">패턴 선택</h3>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+            <label class="opt-box"><input type="checkbox" class="toc-type" value="strict_hwa" checked> n화</label>
+            <label class="opt-box"><input type="checkbox" class="toc-type" value="strict_jang"> n장</label>
+            <label class="opt-box"><input type="checkbox" class="toc-type" value="sharp" checked> #숫자</label>
+            <label class="opt-box"><input type="checkbox" class="toc-type" value="dot"> n.</label>
+            <label class="opt-box"><input type="checkbox" class="toc-type" value="keywords" checked> 프롤로그/에필로그</label>
+        </div>
+        <button class="btn-main" style="margin-top:20px; padding:12px;" onclick="closeModal()">적용</button>
+    </div>
+</div>
+
+<script>
+let pastedCover = null; let masterChapters = [];
+function openModal() { document.getElementById('patternModal').style.display = 'flex'; }
+function closeModal() { document.getElementById('patternModal').style.display = 'none'; handleFileSelection(); }
+function handleCover(file) { if(!file) return; pastedCover = file; const reader = new FileReader(); reader.onload = e => { const img = document.getElementById('coverPreview'); img.src = e.target.result; img.style.display = "block"; }; reader.readAsDataURL(file); }
+
+async function handleFileSelection() { 
+    const textFiles = Array.from(document.getElementById("texts").files); 
+    const selectedTypes = Array.from(document.querySelectorAll(".toc-type:checked")).map(el => el.value);
+    if(textFiles.length === 0) return; 
+    textFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true})); 
+    masterChapters = []; 
+    for (let f of textFiles) { const text = await f.text(); masterChapters = masterChapters.concat(parseToChapters(f.name, text, selectedTypes)); }
+    renderPreview(); 
+}
+
+function parseToChapters(fileName, text, selectedTypes) {
+    const lines = text.split(/\r?\n/); const chapters = []; let current = { title: fileName.replace(".txt",""), content: "" };
+    const useDeco = document.getElementById("useDeco").checked;
+    let patterns = [];
+    if (selectedTypes.includes("strict_hwa")) patterns.push("(?:제\\s*)?\\d+\\s*화");
+    if (selectedTypes.includes("strict_jang")) patterns.push("(?:제\\s*)?\\d+\\s*장");
+    if (selectedTypes.includes("sharp")) patterns.push("#\\s*\\d+");
+    if (selectedTypes.includes("dot")) patterns.push("\\d+\\.");
+    if (selectedTypes.includes("keywords")) patterns.push("프롤로그|에필로그|외전|후기|Prologue|Epilogue");
+    const combinedRegex = new RegExp("^\\s*(" + patterns.join("|") + ")\\s*$", "i");
+
+    lines.forEach(line => {
+        let l = line.trim(); if (l === "") return;
+        if (combinedRegex.test(l) && l.length < 30 && !/[!?\"“”]$/.test(l)) {
+            if (current.content.trim() !== "") chapters.push(current);
+            current = { title: l, content: "" }; return;
+        }
+        const isDingbat = /^([·\.]{2,}|-{2,}|[*]{2,}|[=]{2,}|~{2,}|(✻\s*){3,}|(\*\s*){3,}|🂱🂱🂱)$/.test(l);
+        if (isDingbat) {
+            const dingbatText = useDeco ? "🂱 🂱 🂱" : l;
+            current.content += `<div style="text-align:center; margin:2.5em 0; color:${useDeco?'#b19cd9':'inherit'}; font-size:1.1em; letter-spacing:0.5em;">${dingbatText}</div>`;
+        } else if (/img\s*\d+/i.test(l)) {
+            current.content += `[[${l.toUpperCase().replace(/\s/g,'')}]]`;
+        } else if (l.startsWith("-")) {
+            current.content += `<p style="text-indent:1em; margin:0.7em 0; font-style:italic; opacity:0.9;">${l}</p>`;
+        } else {
+            current.content += `<p style="text-indent:1em; margin:0.7em 0;">${l}</p>`;
+        }
+    });
+    if (current.content.trim() !== "" || chapters.length === 0) chapters.push(current); return chapters;
+}
+
+function renderPreview() { const previewDiv = document.getElementById("tocPreview"); previewDiv.innerHTML = ""; masterChapters.forEach((chap, index) => { const item = document.createElement("div"); item.className = "toc-item"; item.innerHTML = `<span>${chap.title}</span><div style="color:#ff8b8b;font-weight:bold" onclick="removeChapter(${index})">삭제</div>`; previewDiv.appendChild(item); }); }
+function removeChapter(index) { if (index > 0) masterChapters[index-1].content += `<h3>${masterChapters[index].title}</h3>` + masterChapters[index].content; masterChapters.splice(index, 1); renderPreview(); }
+
+async function createEpubBlob(title, author) {
+    const zip = new JSZip(); const bookId = "id" + Date.now();
+    const useDeco = document.getElementById("useDeco").checked;
+    zip.file("mimetype", "application/epub+zip", { compression: "STORE" });
+    zip.folder("META-INF").file("container.xml", `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`);
+    const oebps = zip.folder("OEBPS"); const imgFolder = oebps.folder("images");
+    let manifest = `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n`;
+    let spine = ""; let htmlNav = ""; let ncxNav = "";
+
+    const coverFile = pastedCover || document.getElementById("cover").files[0];
+    if (coverFile) {
+        const ext = coverFile.name ? coverFile.name.split('.').pop() : 'jpg';
+        imgFolder.file(`cover_img.${ext}`, await coverFile.arrayBuffer());
+        oebps.file("cover_page.xhtml", `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><style>body{margin:0;padding:0;background:#000;} img{width:100vw;height:100vh;object-fit:contain;}</style></head><body><img src="images/cover_img.${ext}"/></body></html>`);
+        manifest += `<item id="cover-img" href="images/cover_img.${ext}" media-type="image/${ext==='png'?'png':'jpeg'}" properties="cover-image"/>\n<item id="cover-page" href="cover_page.xhtml" media-type="application/xhtml+xml"/>\n`;
+        spine += `<itemref idref="cover-page"/>\n`;
+    }
+
+    const imgFiles = Array.from(document.getElementById("images").files); const imgMap = {};
+    for (let i = 0; i < imgFiles.length; i++) {
+        const ext = imgFiles[i].name.split('.').pop(); const imgName = `illust${i+1}.${ext}`;
+        imgFolder.file(imgName, await imgFiles[i].arrayBuffer());
+        manifest += `<item id="img${i+1}" href="images/${imgName}" media-type="image/${ext==='png'?'png':'jpeg'}"/>\n`;
+        imgMap[`IMG${i+1}`] = imgName;
+    }
+
+    const logoStyle = useDeco ? `.kid-logo { position: fixed; bottom: 3%; right: 5%; font-size: 0.9em; font-weight: bold; font-style: italic; color: rgba(128,128,128,0.2); z-index: -1; animation: blinkKID 3s infinite; } @keyframes blinkKID { 0%, 100% { opacity: 0.1; } 50% { opacity: 0.4; } }` : "";
+    const logoHtml = useDeco ? `<div class="kid-logo">𝐊𝐈𝐃</div>` : "";
+
+    masterChapters.forEach((chap, i) => {
+        let body = chap.content; const imgMode = document.getElementById("imagePageMode").checked;
+        for (const key in imgMap) {
+            const tag = `[[${key}]]`;
+            if (body.includes(tag)) {
+                if (imgMode) {
+                    const imgPage = `imgp${i}_${key}.xhtml`;
+                    oebps.file(imgPage, `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><style>body{margin:0;background:#000;display:flex;align-items:center;justify-content:center;height:100vh;}img{max-width:100%;max-height:100%;object-fit:contain;}</style></head><body><img src="images/${imgMap[key]}"/></body></html>`);
+                    manifest += `<item id="imgp${i}_${key}" href="${imgPage}" media-type="application/xhtml+xml"/>\n`; 
+                    spine += `<itemref idref="imgp${i}_${key}"/>\n`; body = body.split(tag).join("");
+                } else { 
+                    body = body.split(tag).join(`<div style="text-align:center;margin:1.5em 0;"><img src="images/${imgMap[key]}" style="max-width:95%; border-radius:8px;"/></div>`); 
+                }
+            }
+        }
+        const chapFile = `chap${i}.xhtml`;
+        const displayTitle = useDeco ? `🎩 ${chap.title} 🎩` : chap.title;
+        const titleStyle = useDeco ? "text-align:center; color:#5e548e; margin:2.5em 0; font-size:1.4em;" : "text-align:left; color:inherit; margin:1.5em 0; font-size:1.3em; border-bottom:1px solid #eee; padding-bottom:0.5em;";
+        oebps.file(chapFile, `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><style>body{padding:6% 9%;line-height:1.9;font-family:serif;word-break:break-all;}h2{${titleStyle}} ${logoStyle}</style></head><body><h2>${displayTitle}</h2>${body}${logoHtml}</body></html>`);
+        manifest += `<item id="chap${i}" href="${chapFile}" media-type="application/xhtml+xml"/>\n`;
+        spine += `<itemref idref="chap${i}"/>\n`;
+        htmlNav += `<li><a href="${chapFile}">${chap.title}</a></li>\n`;
+        ncxNav += `<navPoint id="cp${i}" playOrder="${i+1}"><navLabel><text>${chap.title}</text></navLabel><content src="${chapFile}"/></navPoint>\n`;
+    });
+
+    oebps.file("nav.xhtml", `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>TOC</title></head><body><nav epub:type="toc"><h1>목차</h1><ol>${htmlNav}</ol></nav></body></html>`);
+    oebps.file("toc.ncx", `<?xml version="1.0" encoding="UTF-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="${bookId}"/><meta name="dtb:depth" content="1"/></head><docTitle><text>${title}</text></docTitle><navMap>${ncxNav}</navMap></ncx>`);
+    oebps.file("content.opf", `<?xml version="1.0" encoding="utf-8"?><package version="3.0" xmlns="http://www.idpf.org/2007/opf" unique-identifier="bookid"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">${bookId}</dc:identifier><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><dc:language>ko</dc:language><meta property="dcterms:modified">${new Date().toISOString().split('.')[0]+'Z'}</meta><meta name="cover" content="cover-img"/></metadata><manifest>${manifest}</manifest><spine>${spine}</spine></package>`);
+    return await zip.generateAsync({ type: "blob", mimeType: "application/epub+zip" });
+}
+
+async function mainProcess() {
+    const titleVal = document.getElementById("title").value.trim(); const authorVal = document.getElementById("author").value.trim() || "작가미상";
+    if (!titleVal || masterChapters.length === 0) { alert("제목과 원고를 확인해주세요!"); return; }
+    
+    // ✨ 앱 로딩 애니메이션 시작
+    const loader = document.getElementById("appLoader");
+    loader.style.display = "flex";
+
+    try {
+        const blob = await createEpubBlob(titleVal, authorVal); 
+        saveAs(blob, `[${authorVal}]${titleVal}@kaito.epub`);
+        setTimeout(() => { 
+            loader.style.display = "none";
+            alert("신비로운 책이 완성되었습니다! 💜"); 
+        }, 1500); // 최소 애니메이션 노출 시간
+    } catch(e) {
+        loader.style.display = "none";
+        alert("변환 중 오류가 발생했습니다.");
+    }
+}
+</script>
+</body>
+</html>
